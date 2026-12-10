@@ -62,6 +62,23 @@ class DocumentListSearchTests(TestCase):
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(list(response.context['documents']), [self.document])
 
+	def test_search_matches_po_only_in_form_data(self):
+		document = Document.objects.create(
+			client=self.document.client,
+			product=self.document.product,
+			template=self.document.template,
+			document_number='AFPL/2026-27/124',
+			created_by=self.user,
+			form_data={'po_reference': 'AFT/2026-27/044/AP/R1'},
+		)
+
+		response = self.client.get(reverse('document_list'), {
+			'search': 'AFT/2026-27/044/AP/R1',
+		})
+
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(list(response.context['documents']), [document])
+
 	def test_exact_issue_date_filter(self):
 		response = self.client.get(reverse('document_list'), {
 			'search': self.document.created_at.date().isoformat(),

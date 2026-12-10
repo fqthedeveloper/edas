@@ -199,6 +199,10 @@ def document_list(request):
             ) | Q(
                 values__field__label__icontains='PO',
                 values__value__icontains=term,
+            ) | Q(
+                values__value__icontains=term,
+            ) | Q(
+                form_data__icontains=term,
             )
 
             if '..' in term:
