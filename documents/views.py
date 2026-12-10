@@ -170,30 +170,53 @@ def document_preview(request, doc_id):
 # ---------- Document List (with pagination & filters) ----------
 @login_required
 def document_list(request):
-    date_from = request.GET.get('date_from')
-    date_to = request.GET.get('date_to')
     search = request.GET.get('search', '')
     status_filter = request.GET.get('status', '')
 
     docs = Document.objects.all().order_by('-created_at')
 
     if search:
-        docs = docs.filter(
-            Q(document_number__icontains=search) |
-            Q(client__name__icontains=search) |
-            Q(product__name__icontains=search) |
-            Q(template__name__icontains=search)
-        )
+        search_terms = [
+            term.strip()
+            for term in search.replace(';', ',').replace('\n', ',').split(',')
+            if term.strip()
+        ]
+        search_query = Q()
+        po_fields = ['client_po_no', 'po_no', 'po_number', 'purchase_order_no', 'purchase_order_number']
+
+        for term in search_terms:
+            term_query = Q(
+                document_number__icontains=term
+            ) | Q(
+                client__name__icontains=term
+            ) | Q(
+                product__name__icontains=term
+            ) | Q(
+                template__name__icontains=term
+            ) | Q(
+                values__field__field_name__in=po_fields,
+                values__value__icontains=term,
+            ) | Q(
+                values__field__label__icontains='PO',
+                values__value__icontains=term,
+            )
+
+            if '..' in term:
+                start_text, end_text = term.split('..', 1)
+                start_date = parse_date(start_text.strip())
+                end_date = parse_date(end_text.strip())
+                if start_date and end_date:
+                    term_query |= Q(created_at__date__range=(start_date, end_date))
+            else:
+                issue_date = parse_date(term)
+                if issue_date:
+                    term_query |= Q(created_at__date=issue_date)
+
+            search_query |= term_query
+
+        docs = docs.filter(search_query).distinct()
     if status_filter:
         docs = docs.filter(status=status_filter)
-    if date_from:
-        date_from = parse_date(date_from)
-        if date_from:
-            docs = docs.filter(created_at__date__gte=date_from)
-    if date_to:
-        date_to = parse_date(date_to)
-        if date_to:
-            docs = docs.filter(created_at__date__lte=date_to)
 
     paginator = Paginator(docs, 100)
     page = request.GET.get('page')
@@ -208,8 +231,6 @@ def document_list(request):
         'documents': docs_page,
         'search': search,
         'status_filter': status_filter,
-        'date_from': date_from,
-        'date_to': date_to,
     }
     return render(request, 'documents/list.html', context)
 
